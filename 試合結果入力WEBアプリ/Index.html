@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試合結果入力</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif; color: #222; background: #fff; }
+  header { position: sticky; top: 0; z-index: 5; background: #fafafa; border-bottom: 1px solid #ddd; padding: 6px 10px; }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  select, button, input { font: inherit; }
+  #divSel { font-size: 16px; padding: 4px 6px; max-width: 70vw; }
+  .sp { flex: 1; }
+  .sync { font-size: 12px; color: #666; white-space: nowrap; }
+  .sync.warn { color: #b45309; font-weight: bold; }
+  .sync.err { color: #c00; font-weight: bold; }
+  .info { font-size: 12px; color: #555; margin-top: 3px; }
+  .tool { border: 1px solid #bbb; background: #fff; border-radius: 4px; padding: 2px 9px; cursor: pointer; }
+  main { overflow: auto; padding: 8px 6px 40px; }
+  #msg { padding: 24px 12px; color: #555; }
+  svg text { user-select: none; -webkit-user-select: none; }
+  .hit { cursor: pointer; }
+  .hit:hover .pill { fill: #dbe7ff; }
+  footer { font-size: 12px; color: #888; padding: 8px 10px 20px; }
+  footer a { color: #888; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+  @media (min-width: 640px) { .modal { align-items: center; } }
+  .hidden { display: none !important; }
+  .panel { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 12px 12px 0 0; padding: 14px 14px 18px; }
+  @media (min-width: 640px) { .panel { border-radius: 12px; } }
+  .ttl { font-size: 18px; font-weight: bold; }
+  .sub { font-size: 12px; color: #666; margin-left: 6px; font-weight: normal; }
+  .sides { display: flex; gap: 8px; margin: 12px 0; }
+  .side { flex: 1; border-radius: 8px; padding: 8px; min-width: 0; }
+  .side.red { background: #f4cccc; }
+  .side.white { background: #f3f3f3; }
+  .side .lbl { font-size: 12px; color: #555; }
+  .side .pname { font-size: 16px; font-weight: bold; margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .chips { min-height: 34px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; background: #fff; border: 1px solid #999; border-radius: 6px; padding: 0 2px 0 6px; height: 32px; font-size: 18px; font-weight: bold; cursor: pointer; }
+  .chip .c { display: inline-block; min-width: 24px; text-align: center; }
+  .chip.circ .c { border: 2px solid #222; border-radius: 50%; width: 26px; height: 26px; line-height: 22px; font-size: 14px; }
+  .chip .x { font-size: 14px; color: #888; padding: 0 6px; }
+  .pal { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; }
+  .pal button { height: 36px; font-size: 17px; font-weight: bold; border: 1px solid #aaa; border-radius: 6px; background: #fff; cursor: pointer; }
+  .pal button:disabled { opacity: .35; }
+  .hint { font-size: 11px; color: #666; margin-top: 4px; }
+  .wins { display: flex; gap: 6px; }
+  .wins button { flex: 1; height: 44px; font-size: 16px; border: 2px solid #aaa; border-radius: 8px; background: #fff; cursor: pointer; }
+  .wins button.on { border-color: #e60012; background: #e60012; color: #fff; font-weight: bold; }
+  .wins button.on.none { border-color: #555; background: #555; }
+  .acts { display: flex; gap: 8px; margin-top: 14px; }
+  .acts button { flex: 1; height: 44px; font-size: 16px; border-radius: 8px; border: 1px solid #aaa; background: #fff; cursor: pointer; }
+  .acts button.primary { background: #1a56db; border-color: #1a56db; color: #fff; font-weight: bold; }
+  .acts button:disabled { opacity: .4; }
+  .warn { color: #b45309; font-size: 13px; margin-top: 8px; }
+  .err { color: #c00; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  .ok { color: #157f3b; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+  .meta { font-size: 12px; color: #777; margin-top: 6px; }
+  .field { margin: 10px 0; font-size: 14px; }
+  .field input[type=password], .field input[type=text] { font-size: 16px; padding: 6px; width: 100%; margin-top: 4px; }
+  table.pv { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+  table.pv th, table.pv td { border: 1px solid #ddd; padding: 3px 6px; text-align: left; }
+  table.pv td.n { text-align: right; }
+  table.pv tr.bad td { background: #fff4e5; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <select id="divSel" aria-label="部門"></select>
+    <span class="sp"></span>
+    <button class="tool" id="zoomOut" aria-label="縮小">－</button>
+    <button class="tool" id="zoomIn" aria-label="拡大">＋</button>
+  </div>
+  <div class="bar">
+    <div class="info" id="divInfo"></div>
+    <span class="sp"></span>
+    <span class="sync" id="sync">読み込み中…</span>
+  </div>
+</header>
+<main>
+  <div id="msg" class="hidden"></div>
+  <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+</main>
+<footer>
+  <span id="pinState"></span>
+  ｜ <a href="#" id="openAdmin">管理（Excel から初期化）</a>
+</footer>
+
+<!-- 試合の入力 -->
+<div class="modal hidden" id="dlg">
+  <div class="panel">
+    <div class="ttl" id="dTitle"></div>
+    <div class="sides">
+      <div class="side red">
+        <div class="lbl">赤（上）</div>
+        <div class="pname" id="dUpper"></div>
+        <div class="chips" id="cU"></div>
+        <div class="pal" id="pU"></div>
+      </div>
+      <div class="side white">
+        <div class="lbl">白（下）</div>
+        <div class="pname" id="dLower"></div>
+        <div class="chips" id="cL"></div>
+        <div class="pal" id="pL"></div>
+      </div>
+    </div>
+    <div class="hint" id="dHint">決まり手は各3つまで。入力した決まり手を押すと〇の付け外し、× で削除します。</div>
+    <div class="wins" id="dWins" style="margin-top:10px">
+      <button data-w="赤">赤の勝ち</button>
+      <button data-w="" class="none">未定</button>
+      <button data-w="白">白の勝ち</button>
+    </div>
+    <div class="warn hidden" id="dWarn"></div>
+    <div class="meta" id="dMeta"></div>
+    <div class="acts">
+      <button id="dCancel">閉じる</button>
+      <button id="dSave" class="primary">保存</button>
+    </div>
+    <div class="acts" id="dPinRow">
+      <button id="dPin">暗証番号を入力して入力可能にする</button>
+    </div>
+  </div>
+</div>
+
+<!-- 暗証番号 -->
+<div class="modal hidden" id="pinDlg">
+  <div class="panel">
+    <div class="ttl">暗証番号</div>
+    <div class="field">結果を入力するための暗証番号を入力してください。
+      <input type="password" id="pinInput" inputmode="numeric" autocomplete="off">
+    </div>
+    <div class="err hidden" id="pinErr"></div>
+    <div class="acts">
+      <button id="pinCancel">キャンセル</button>
+      <button id="pinOk" class="primary">確認</button>
+    </div>
+  </div>
+</div>
+
+<!-- 管理：Excel から初期化 -->
+<div class="modal hidden" id="admin">
+  <div class="panel">
+    <div class="ttl">管理：Excel から初期化</div>
+    <div class="field">トーナメント作成で出力した Excel ファイル（.xlsx）を選んでください。
+      <input type="file" id="xlsx" accept=".xlsx" style="margin-top:6px">
+    </div>
+    <div id="pv"></div>
+    <div id="initOpts" class="hidden">
+      <div class="meta" id="curInfo"></div>
+      <div class="field"><label><input type="checkbox" id="keep"> 部門名と試合番号が同じ試合は、入力済みの結果を引き継ぐ</label></div>
+      <div class="field">管理用の暗証番号
+        <input type="password" id="apin" autocomplete="off">
+      </div>
+      <div class="field"><label><input type="checkbox" id="agree"> 現在のトーナメント表を置き換えること（引き継がない結果は消えること）を確認しました</label></div>
+    </div>
+    <div class="err hidden" id="aErr"></div>
+    <div class="ok hidden" id="aOk"></div>
+    <div class="acts">
+      <button id="aClose">閉じる</button>
+      <button id="aInit" class="primary" disabled>初期化する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ================================================================ 定数
+const RH = 18;          // Excel の1行の高さ(px)。選手1人 = 2行
+const CW = 56;          // 回戦1列の幅(px)
+const MS = 15;          // 決まり手1文字の幅(px)
+const HEAD = 26;        // 回戦見出しの高さ(px)
+const RED = '#e60012';
+const MARK_ITEMS = ['メ', 'コ', 'ド', 'ツ', '反', '△'];
+const POLL_MS = 5000;
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('kr.' + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('kr.' + k, v); } catch (e) { } }
+};
+const S = {
+  version: '', bracket: null, results: {}, pending: {}, canEdit: false, needPin: false,
+  divKey: store.get('div', ''), zoom: Number(store.get('zoom', '1')) || 1,
+  inflight: false, saving: null, lastSync: '', error: ''
+};
+let edit = null;      // 入力ダイアログで編集中の試合
+let parsed = null;    // 管理画面で読み込んだ Excel
+
+function call(fn, ...args) {
+  return new Promise((resolve, reject) => {
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args);
+  });
+}
+function errText(e) { return (e && e.message) ? e.message : String(e); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function textW(s, fs) { let w = 0; for (const ch of String(s)) w += ch.charCodeAt(0) > 0xff ? fs : fs * 0.58; return w; }
+
+// ================================================================ 状態の取得・保存
+
+async function refresh(force) {
+  if (S.inflight) return;
+  S.inflight = true;
+  try {
+    const r = await call('getState', pin(), force ? '' : S.version);
+    if (r.version !== S.version && Object.keys(S.pending).length) {
+      S.pending = {};
+      alertMsg('トーナメント表が初期化し直されたため、未送信の入力を取り消しました。');
+    }
+    if (r.bracket) S.bracket = r.bracket;
+    if (!r.version) S.bracket = null;
+    S.version = r.version;
+    S.results = r.results || {};
+    S.canEdit = r.canEdit;
+    S.needPin = r.needPin;
+    S.lastSync = r.serverTime;
+    S.error = '';
+    render();
+  } catch (e) {
+    S.error = '通信できません（' + errText(e) + '）';
+  } finally {
+    S.inflight = false;
+    updateSync();
+  }
+  flushPending();
+}
+
+function pin() { return store.get('pin', ''); }
+
+function effective() {
+  return Object.assign({}, S.results, S.pending);
+}
+
+function saveMatch(div, no, data) {
+  S.pending[div + '|' + no] = { w: data.w, u: data.u.slice(), l: data.l.slice(), t: '（送信中）' };
+  render();
+  updateSync();
+  flushPending();
+}
+
+async function flushPending() {
+  if (S.saving) return;
+  const key = Object.keys(S.pending)[0];
+  if (!key) return;
+  const data = S.pending[key];
+  const cut = key.lastIndexOf('|');
+  S.saving = key;
+  updateSync();
+  try {
+    const r = await call('saveResult', pin(), S.version, key.substring(0, cut), Number(key.substring(cut + 1)),
+      { w: data.w, u: data.u, l: data.l });
+    if (S.pending[key] === data) delete S.pending[key];
+    S.results = r.results || {};
+    S.lastSync = r.serverTime;
+    S.error = '';
+  } catch (e) {
+    const m = errText(e);
+    if (/暗証番号|初期化|見つかりません/.test(m)) {
+      if (S.pending[key] === data) delete S.pending[key];
+      if (/暗証番号/.test(m)) S.canEdit = false;
+      alertMsg('保存できませんでした：' + m);
+    } else {
+      S.error = '保存できません。通信が戻ると自動で再送します（' + m + '）';
+    }
+    S.saving = null;
+    render();
+    updateSync();
+    return;
+  }
+  S.saving = null;
+  render();
+  updateSync();
+  flushPending();
+}
+
+function updateSync() {
+  const el = $('sync');
+  const n = Object.keys(S.pending).length;
+  el.className = 'sync';
+  if (S.error) { el.textContent = S.error + (n ? '／未送信 ' + n + ' 件' : ''); el.className = 'sync err'; }
+  else if (n) { el.textContent = '保存中…（' + n + ' 件）'; el.className = 'sync warn'; }
+  else if (S.lastSync) el.textContent = '最新 ' + S.lastSync.slice(-8);
+  $('pinState').textContent = !S.needPin ? '入力：誰でも可' : (S.canEdit ? '入力：可（暗証番号 確認済み）' : '入力：暗証番号が必要');
+}
+
+function alertMsg(m) {
+  S.notice = m;
+  const el = $('msg');
+  el.textContent = m;
+  el.classList.remove('hidden');
+  el.className = 'err';
+  clearTimeout(alertMsg.t);
+  alertMsg.t = setTimeout(() => { el.className = 'hidden'; render(); }, 8000);
+}
+
+// ================================================================ トーナメント表の描画
+
+function divisions() { return S.bracket ? S.bracket.divisions : []; }
+function curDiv() {
+  const ds = divisions();
+  return ds.find(d => d.key === S.divKey) || ds[0] || null;
+}
+function indexOf(dv) {
+  if (!dv._idx) {
+    const players = {}, matches = {};
+    dv.players.forEach(p => { players[p.row] = p; });
+    dv.matches.forEach(m => { matches[m.no] = m; });
+    const next = {};
+    dv.matches.forEach(m => {
+      if (m.upper && m.upper.m != null) next[m.upper.m] = m.no;
+      if (m.lower && m.lower.m != null) next[m.lower.m] = m.no;
+    });
+    Object.defineProperty(dv, '_idx', { value: { players, matches, next }, enumerable: false });
+  }
+  return dv._idx;
+}
+
+/** 勝ち上がりを辿って、その位置にいる選手名を求める。 */
+function sideName(dv, src, res) {
+  if (!src) return '';
+  const ix = indexOf(dv);
+  if (src.p != null) return ix.players[src.p] ? ix.players[src.p].name : '';
+  const r = res[dv.key + '|' + src.m];
+  if (!r || !r.w) return '（第' + src.m + '試合の勝者）';
+  const pm = ix.matches[src.m];
+  return sideName(dv, r.w === '赤' ? pm.upper : pm.lower, res);
+}
+
+function renderSelect() {
+  const sel = $('divSel');
+  const ds = divisions();
+  const sig = ds.map(d => d.key).join('\n');
+  if (sel.dataset.sig !== sig) {
+    sel.innerHTML = ds.map(d => '<option value="' + esc(d.key) + '">' + esc(d.title || d.key) + '</option>').join('');
+    sel.dataset.sig = sig;
+  }
+  const dv = curDiv();
+  if (dv) sel.value = dv.key;
+  sel.disabled = !ds.length;
+}
+
+function render() {
+  renderSelect();
+  const svg = $('svg');
+  const msg = $('msg');
+  const dv = curDiv();
+  if (!dv) {
+    svg.innerHTML = '';
+    svg.setAttribute('width', 0); svg.setAttribute('height', 0);
+    $('divInfo').textContent = '';
+    if (msg.className !== 'err') {
+      msg.className = '';
+      msg.textContent = S.version === '' && S.lastSync
+        ? 'まだ初期化されていません。下の「管理（Excel から初期化）」から Excel ファイルを読み込んでください。'
+        : '読み込み中…';
+    }
+    return;
+  }
+  if (msg.className !== 'err') msg.className = 'hidden';
+  $('divInfo').textContent = [dv.title, dv.date, dv.place1, dv.place2].filter(Boolean).join('　');
+
+  const ix = indexOf(dv);
+  const res = effective();
+  // ---- 座標
+  const fsName = 13, fsKana = 9.5, fsGroup = 11;
+  let nameW = 60, groupW = 0;
+  dv.players.forEach(p => {
+    nameW = Math.max(nameW, textW(p.name, fsName), textW(p.kana ? '(' + p.kana + ')' : '', fsKana));
+    if (dv.showGroup) groupW = Math.max(groupW, textW('[' + p.group + ']', fsGroup));
+  });
+  const xNo = 22, xName = 28;
+  const xGroup = xName + nameW + 10;
+  const x0 = xGroup + (dv.showGroup ? groupW + 10 : 0);
+  const left = c => x0 + (c - dv.firstCol) * CW;
+  const y = b => HEAD + (b - 5) * RH;          // b 行目の下端（＝横線の位置）
+  const maxRow = dv.players.reduce((a, p) => Math.max(a, p.row + 1), 6);
+  const final = dv.matches.find(m => m.col === dv.lastCol);
+  let champ = '';
+  if (final) {
+    const r = res[dv.key + '|' + final.no];
+    if (r && r.w) champ = sideName(dv, r.w === '赤' ? final.upper : final.lower, res);
+  }
+  const W = Math.ceil(left(dv.lastCol + 2) + 8 + Math.max(120, textW(champ, 14)));
+  const H = Math.ceil(y(maxRow) + 12);
+
+  const out = [];
+  // ---- 回戦の見出し
+  (dv.rounds || []).forEach(r => {
+    out.push('<text x="' + (left(r.col + 1) - 3) + '" y="' + (HEAD - 9) + '" text-anchor="end" font-size="11" font-weight="bold" fill="#444">' + esc(r.label) + '</text>');
+  });
+  // ---- 選手
+  dv.players.forEach(p => {
+    const yc = y(p.row);
+    out.push('<text x="' + xNo + '" y="' + (yc + 4) + '" text-anchor="end" font-size="11" fill="#666">' + esc(p.no) + '</text>');
+    if (p.kana) {
+      out.push('<text x="' + xName + '" y="' + (yc - 1) + '" font-size="' + fsName + '">' + esc(p.name) + '</text>');
+      out.push('<text x="' + xName + '" y="' + (yc + 11) + '" font-size="' + fsKana + '" fill="#666">(' + esc(p.kana) + ')</text>');
+    } else {
+      out.push('<text x="' + xName + '" y="' + (yc + 5) + '" font-size="' + fsName + '">' + esc(p.name) + '</text>');
+    }
+    if (dv.showGroup && p.group) {
+      out.push('<text x="' + xGroup + '" y="' + (yc + 4) + '" font-size="' + fsGroup + '" fill="#555">[' + esc(p.group) + ']</text>');
+    }
+  });
+  // ---- 線（黒）
+  const xFrom = (m, src) => (src && src.p != null) ? left(dv.firstCol) : left(m.col);
+  let black = '';
+  dv.matches.forEach(m => {
+    const xr = left(m.col + 1), yu = y(m.upperRow) + .5, yl = y(m.lowerRow) + .5;
+    black += 'M' + xFrom(m, m.upper) + ' ' + yu + 'H' + (xr + .5)
+      + 'M' + xFrom(m, m.lower) + ' ' + yl + 'H' + (xr + .5)
+      + 'M' + (xr + .5) + ' ' + yu + 'V' + yl;
+    if (m === final) black += 'M' + xr + ' ' + (y(m.centerRow) + .5) + 'H' + (xr + CW);
+  });
+  out.push('<path d="' + black + '" stroke="#222" stroke-width="1" fill="none" shape-rendering="crispEdges"/>');
+  // ---- 赤線
+  let red = '';
+  dv.matches.forEach(m => {
+    const r = res[dv.key + '|' + m.no];
+    if (!r || !r.w) return;
+    const up = r.w === '赤';
+    const xr = left(m.col + 1), ys = y(up ? m.upperRow : m.lowerRow), yc = y(m.centerRow);
+    red += 'M' + xFrom(m, up ? m.upper : m.lower) + ' ' + ys + 'H' + xr + 'V' + yc + 'H' + (xr + CW);
+  });
+  if (red) out.push('<path d="' + red + '" stroke="' + RED + '" stroke-width="3" fill="none" stroke-linejoin="miter" stroke-linecap="square"/>');
+  // ---- 決まり手
+  dv.matches.forEach(m => {
+    const r = res[dv.key + '|' + m.no];
+    if (!r) return;
+    const xr = left(m.col + 1);
+    marksSvg(out, r.u || [], xr, y(m.upperRow) - MS - 1);
+    marksSvg(out, r.l || [], xr, y(m.lowerRow) + 2);
+  });
+  // ---- 試合番号（押すと入力）
+  dv.matches.forEach(m => {
+    const xr = left(m.col + 1), yu = y(m.upperRow), yl = y(m.lowerRow);
+    const ym = (yu + yl) / 2;
+    const label = String(m.no);
+    const pw = Math.max(18, textW(label, 11) + 8);
+    out.push('<g class="hit" data-no="' + m.no + '">'
+      + '<rect x="' + left(m.col) + '" y="' + yu + '" width="' + (CW + 6) + '" height="' + (yl - yu) + '" fill="transparent"/>'
+      + '<rect class="pill" x="' + (xr - 4 - pw) + '" y="' + (ym - 8) + '" width="' + pw + '" height="16" rx="4" fill="#eef3ff" stroke="#b9c9ee" stroke-width=".8"/>'
+      + '<text x="' + (xr - 4 - pw / 2) + '" y="' + (ym + 4) + '" text-anchor="middle" font-size="11" fill="#1a3d8f">' + esc(label) + '</text>'
+      + '</g>');
+  });
+  // ---- 優勝者
+  if (final && champ) {
+    out.push('<text x="' + (left(dv.lastCol + 1) + CW + 6) + '" y="' + (y(final.centerRow) + 5) + '" font-size="14" font-weight="bold" fill="' + RED + '">' + esc(champ) + '</text>');
+  }
+
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.setAttribute('width', Math.round(W * S.zoom));
+  svg.setAttribute('height', Math.round(H * S.zoom));
+  svg.innerHTML = out.join('');
+}
+
+/** 決まり手を縦線側（右）に寄せて並べる。〇付きは丸で囲む。 */
+function marksSvg(out, list, xr, top) {
+  const n = list.length;
+  list.forEach((v, i) => {
+    const circ = v.charAt(0) === '〇';
+    const ch = circ ? v.substring(1) : v;
+    const cx = xr - 3 - (n - i) * MS + MS / 2, cy = top + MS / 2;
+    if (circ) out.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + (MS / 2 - .6) + '" fill="#fff" stroke="#222" stroke-width="1.1"/>');
+    out.push('<text x="' + cx + '" y="' + (cy + (circ ? 3.6 : 4.6)) + '" text-anchor="middle" font-size="' + (circ ? 10 : 13) + '" font-weight="bold">' + esc(ch) + '</text>');
+  });
+}
+
+// ================================================================ 入力ダイアログ
+
+function openMatch(no) {
+  const dv = curDiv();
+  const m = dv && indexOf(dv).matches[no];
+  if (!m) return;
+  const res = effective();
+  const r = res[dv.key + '|' + no] || { w: '', u: [], l: [] };
+  const round = (dv.rounds || []).find(x => x.col === m.col);
+  edit = { dv, m, w: r.w || '', u: (r.u || []).slice(), l: (r.l || []).slice(), orig: r.w || '', confirm: false, t: r.t || '' };
+  $('dTitle').innerHTML = '第' + no + '試合<span class="sub">' + esc(dv.title || dv.key) + (round ? '・' + esc(round.label) : '') + '</span>';
+  $('dUpper').textContent = sideName(dv, m.upper, res) || '—';
+  $('dLower').textContent = sideName(dv, m.lower, res) || '—';
+  renderDlg();
+  $('dlg').classList.remove('hidden');
+}
+
+function renderDlg() {
+  const ro = !S.canEdit;
+  ['u', 'l'].forEach(side => {
+    const list = edit[side];
+    $(side === 'u' ? 'cU' : 'cL').innerHTML = list.map((v, i) => {
+      const circ = v.charAt(0) === '〇';
+      return '<span class="chip' + (circ ? ' circ' : '') + '" data-side="' + side + '" data-i="' + i + '">'
+        + '<span class="c">' + esc(circ ? v.substring(1) : v) + '</span>'
+        + (ro ? '' : '<span class="x" data-del="1">×</span>') + '</span>';
+    }).join('');
+    const pal = $(side === 'u' ? 'pU' : 'pL');
+    pal.innerHTML = MARK_ITEMS.map(k => '<button data-side="' + side + '" data-mark="' + k + '"' + (list.length >= 3 ? ' disabled' : '') + '>' + k + '</button>').join('');
+    pal.classList.toggle('hidden', ro);
+  });
+  document.querySelectorAll('#dWins button').forEach(b => {
+    b.classList.toggle('on', b.dataset.w === edit.w);
+    b.disabled = ro;
+  });
+  $('dHint').classList.toggle('hidden', ro);
+  $('dSave').classList.toggle('hidden', ro);
+  $('dPinRow').classList.toggle('hidden', !ro);
+  $('dMeta').textContent = edit.t ? '最終更新：' + edit.t : '';
+  // 後の試合が入力済みなのに勝者を変える場合は、確認を挟む
+  const nextNo = indexOf(edit.dv).next[edit.m.no];
+  const nr = nextNo && effective()[edit.dv.key + '|' + nextNo];
+  const risky = !ro && edit.orig && edit.w !== edit.orig && nr && nr.w;
+  const warn = $('dWarn');
+  warn.classList.toggle('hidden', !risky);
+  if (risky) warn.textContent = '第' + nextNo + '試合の結果が入力済みです。勝者を変えると、第' + nextNo + '試合の選手が変わります。'
+    + (edit.confirm ? 'もう一度「保存」を押すと変更します。' : '');
+  edit.risky = !!risky;
+}
+
+function closeDlg() { $('dlg').classList.add('hidden'); edit = null; }
+
+$('dlg').addEventListener('click', e => {
+  if (!edit) return;
+  if (e.target === $('dlg')) { closeDlg(); return; }
+  const t = e.target.closest('button, .chip');
+  if (!t) return;
+  if (t.dataset.mark) {
+    const list = edit[t.dataset.side];
+    if (list.length < 3) list.push(t.dataset.mark);
+  } else if (t.classList.contains('chip') && S.canEdit) {
+    const list = edit[t.dataset.side], i = Number(t.dataset.i);
+    if (e.target.dataset.del) list.splice(i, 1);
+    else list[i] = list[i].charAt(0) === '〇' ? list[i].substring(1) : '〇' + list[i];
+  } else if (t.dataset.w != null && t.parentNode.id === 'dWins') {
+    edit.w = t.dataset.w;
+    edit.confirm = false;
+  } else if (t.id === 'dCancel') {
+    closeDlg(); return;
+  } else if (t.id === 'dPin') {
+    openPin(); return;
+  } else if (t.id === 'dSave') {
+    if (edit.risky && !edit.confirm) { edit.confirm = true; renderDlg(); return; }
+    saveMatch(edit.dv.key, edit.m.no, edit);
+    closeDlg(); return;
+  }
+  renderDlg();
+});
+
+// ================================================================ 暗証番号
+
+function openPin() {
+  $('pinInput').value = '';
+  $('pinErr').classList.add('hidden');
+  $('pinDlg').classList.remove('hidden');
+  setTimeout(() => $('pinInput').focus(), 50);
+}
+async function submitPin() {
+  const v = $('pinInput').value.trim();
+  $('pinOk').disabled = true;
+  try {
+    const ok = await call('checkPin', v);
+    if (!ok) { $('pinErr').textContent = '暗証番号が違います。'; $('pinErr').classList.remove('hidden'); return; }
+    store.set('pin', v);
+    S.canEdit = true;
+    $('pinDlg').classList.add('hidden');
+    updateSync();
+    if (edit) renderDlg();
+  } catch (e) {
+    $('pinErr').textContent = '確認できませんでした（' + errText(e) + '）';
+    $('pinErr').classList.remove('hidden');
+  } finally {
+    $('pinOk').disabled = false;
+  }
+}
+$('pinOk').onclick = submitPin;
+$('pinInput').addEventListener('keydown', e => { if (e.key === 'Enter') submitPin(); });
+$('pinCancel').onclick = () => $('pinDlg').classList.add('hidden');
+
+// ================================================================ Excel（.xlsx）の読み込み
+
+/** ZIP を読む（中央ディレクトリから各ファイルの位置を取る）。 */
+function openZip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf), dec = new TextDecoder();
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Excel（.xlsx）ファイルではありません。');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const files = {};
+  for (let k = 0; k < count; k++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('ファイルが壊れています。');
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    files[dec.decode(u8.subarray(p + 46, p + 46 + nlen))] = {
+      method: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true)
+    };
+    p += 46 + nlen + xlen + clen;
+  }
+  return {
+    async text(name) {
+      const f = files[name];
+      if (!f) return null;
+      const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
+      const data = u8.subarray(start, start + f.size);
+      if (f.method === 0) return dec.decode(data);
+      if (f.method !== 8) throw new Error('未対応の圧縮形式です: ' + name);
+      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return dec.decode(await new Response(stream).arrayBuffer());
+    }
+  };
+}
+
+const kids = (el, name) => Array.from(el.getElementsByTagNameNS('*', name));
+/** <si> / <is> の文字列（ふりがな rPh は除く） */
+function richText(el) {
+  let s = '';
+  Array.from(el.childNodes).forEach(n => {
+    if (n.localName === 't') s += n.textContent;
+    else if (n.localName === 'r') kids(n, 't').forEach(t => { s += t.textContent; });
+  });
+  return s;
+}
+function colNum(letters) { let c = 0; for (const ch of letters) c = c * 26 + ch.charCodeAt(0) - 64; return c; }
+function parseRef(ref) { const m = /^([A-Z]+)(\d+)$/.exec(ref); return { c: colNum(m[1]), r: Number(m[2]) }; }
+
+async function readXlsx(buf) {
+  const zip = openZip(buf);
+  const xml = async name => {
+    const t = await zip.text(name);
+    return t == null ? null : new DOMParser().parseFromString(t, 'application/xml');
+  };
+  const wb = await xml('xl/workbook.xml');
+  if (!wb) throw new Error('Excel（.xlsx）ファイルではありません。');
+  const rels = {};
+  const relDoc = await xml('xl/_rels/workbook.xml.rels');
+  if (relDoc) kids(relDoc, 'Relationship').forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target'); });
+  const sst = await xml('xl/sharedStrings.xml');
+  const shared = sst ? kids(sst, 'si').map(richText) : [];
+  const RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const sheets = [];
+  for (const s of kids(wb, 'sheet')) {
+    const rid = s.getAttributeNS(RNS, 'id') || s.getAttribute('r:id');
+    let target = rels[rid] || '';
+    target = target.charAt(0) === '/' ? target.substring(1) : 'xl/' + target.replace(/^\.\//, '');
+    const doc = await xml(target);
+    if (!doc) continue;
+    const cells = new Map();
+    kids(doc, 'c').forEach(c => {
+      const ref = parseRef(c.getAttribute('r'));
+      const t = c.getAttribute('t') || 'n';
+      const vEl = kids(c, 'v')[0];
+      let v = null;
+      if (t === 'inlineStr') { const is = kids(c, 'is')[0]; v = is ? richText(is) : ''; }
+      else if (!vEl) return;
+      else if (t === 's') v = shared[Number(vEl.textContent)];
+      else if (t === 'n') v = Number(vEl.textContent);
+      else v = vEl.textContent;
+      cells.set(ref.r + ',' + ref.c, v);
+    });
+    const merges = kids(doc, 'mergeCell').map(mc => {
+      const [a, b] = mc.getAttribute('ref').split(':');
+      const p = parseRef(a), q = parseRef(b || a);
+      return { r: p.r, c: p.c, nr: q.r - p.r + 1, nc: q.c - p.c + 1 };
+    });
+    const hidden = new Set();
+    kids(doc, 'col').forEach(col => {
+      if (col.getAttribute('hidden') === '1' || col.getAttribute('hidden') === 'true') {
+        for (let c = Number(col.getAttribute('min')); c <= Number(col.getAttribute('max')); c++) hidden.add(c);
+      }
+    });
+    sheets.push({ name: s.getAttribute('name'), state: s.getAttribute('state') || 'visible', cells, merges, hidden });
+  }
+  return sheets;
+}
+
+/**
+ * シート1枚からトーナメント構造を作る（トーナメント作成の出力形式）。
+ *  - C列の2行結合 = 選手（1行目 = 名前、2行目の (…) = ふりがな）、B列 = 番号、D列 = [所属]
+ *  - E列以降の縦長結合で数値が入っているもの = 試合（縦線の位置）
+ *  - 上側の横線 = 結合の1行上の下端、下側の横線 = 結合の最下行の下端
+ */
+function buildDivision(sh) {
+  const v = (r, c) => sh.cells.get(r + ',' + c);
+  const players = {}, matches = {};
+  sh.merges.forEach(mg => {
+    const val = v(mg.r, mg.c);
+    if (mg.c === 3 && mg.nc === 1 && mg.nr === 2 && val != null && String(val).trim() !== '') {
+      const lines = String(val).split(/\r?\n/);
+      const kana = (lines[1] || '').trim().replace(/^[(（](.*)[)）]$/, '$1');
+      const group = v(mg.r, 4);
+      players[mg.r] = {
+        row: mg.r, no: v(mg.r, 2) == null ? '' : v(mg.r, 2), name: lines[0].trim(), kana,
+        group: group == null ? '' : String(group).trim().replace(/^\[(.*)\]$/, '$1')
+      };
+    } else if (mg.c >= 5 && mg.nc === 1 && mg.nr >= 2 && typeof val === 'number') {
+      const upperRow = mg.r - 1, lowerRow = mg.r + mg.nr - 1;
+      matches[val] = { no: val, col: mg.c, upperRow, lowerRow, centerRow: Math.floor((upperRow + lowerRow) / 2) };
+    }
+  });
+  const ms = Object.values(matches);
+  const ps = Object.values(players).sort((a, b) => a.row - b.row);
+  const rounds = [];
+  for (let c = 5; c < 64; c++) {
+    const l = v(5, c);
+    if (l != null && String(l).trim() !== '') rounds.push({ col: c, label: String(l).trim() });
+  }
+  const firstCol = rounds.length ? rounds[0].col : (ms.length ? Math.min(...ms.map(m => m.col)) : 5);
+  const lastCol = ms.length ? Math.max(...ms.map(m => m.col)) : firstCol;
+  const center = {};
+  ms.forEach(m => { center[m.col + ':' + m.centerRow] = m.no; });
+  const warnings = [];
+  const link = (m, row) => {
+    const pm = center[(m.col - 1) + ':' + row];
+    if (pm != null) return { m: pm };
+    if (players[row]) return { p: row };
+    warnings.push('第' + m.no + '試合の相手が見つかりません');
+    return null;
+  };
+  ms.forEach(m => { m.upper = link(m, m.upperRow); m.lower = link(m, m.lowerRow); });
+  ms.sort((a, b) => a.no - b.no);
+  if (ps.length && ms.length !== ps.length - 1) warnings.push('試合数（' + ms.length + '）が 選手数−1（' + (ps.length - 1) + '）と一致しません');
+  if (ms.filter(m => m.col === lastCol).length > 1) warnings.push('決勝が1試合に決まりません');
+  ms.forEach((m, i) => { if (m.no !== i + 1) warnings.push('試合番号が連番ではありません（' + m.no + '）'); });
+  const str = x => (x == null ? '' : String(x).trim());
+  return {
+    key: sh.name, title: str(v(1, 1)) || sh.name, date: str(v(2, 2)), place1: str(v(3, 2)), place2: str(v(4, 2)),
+    showGroup: !sh.hidden.has(4), rounds, firstCol, lastCol, players: ps, matches: ms,
+    warnings: Array.from(new Set(warnings))
+  };
+}
+
+async function onPickFile(file) {
+  parsed = null;
+  showAdminMsg('', '');
+  $('pv').innerHTML = '読み込み中…';
+  $('initOpts').classList.add('hidden');
+  updateInitBtn();
+  try {
+    const sheets = await readXlsx(await file.arrayBuffer());
+    loadParsed(file.name, sheets);
+  } catch (e) {
+    $('pv').innerHTML = '';
+    showAdminMsg('読み込めませんでした：' + errText(e), '');
+  }
+}
+
+function loadParsed(fileName, sheets) {
+  const divs = [], skipped = [];
+  sheets.forEach(sh => {
+    const dv = buildDivision(sh);
+    if (!dv.players.length || !dv.matches.length) skipped.push(sh.name);
+    else divs.push(dv);
+  });
+  if (!divs.length) throw new Error('トーナメント表のシートが見つかりません。');
+  parsed = { fileName, divisions: divs };
+  let h = '<div class="meta">' + esc(fileName) + '：' + divs.length + ' 部門</div>'
+    + '<table class="pv"><tr><th>部門</th><th>選手</th><th>試合</th><th>確認</th></tr>';
+  divs.forEach(dv => {
+    h += '<tr' + (dv.warnings.length ? ' class="bad"' : '') + '><td>' + esc(dv.title) + '</td><td class="n">' + dv.players.length
+      + '</td><td class="n">' + dv.matches.length + '</td><td>' + (dv.warnings.length ? esc(dv.warnings.join('／')) : 'OK') + '</td></tr>';
+  });
+  h += '</table>';
+  if (skipped.length) h += '<div class="meta">対象外のシート：' + esc(skipped.join('、')) + '</div>';
+  $('pv').innerHTML = h;
+  const entered = Object.keys(S.results).length;
+  $('curInfo').textContent = S.version
+    ? '現在のトーナメント表：' + divisions().length + ' 部門、入力済みの試合 ' + entered + ' 件'
+    : '現在はまだ初期化されていません。';
+  $('initOpts').classList.remove('hidden');
+  updateInitBtn();
+  return parsed;
+}
+
+function updateInitBtn() {
+  $('aInit').disabled = !(parsed && $('agree').checked && $('apin').value);
+}
+function showAdminMsg(err, ok) {
+  $('aErr').textContent = err; $('aErr').classList.toggle('hidden', !err);
+  $('aOk').textContent = ok; $('aOk').classList.toggle('hidden', !ok);
+}
+
+async function doInitialize() {
+  if (!parsed) return;
+  $('aInit').disabled = true;
+  showAdminMsg('', '初期化しています…');
+  const payload = JSON.parse(JSON.stringify({
+    fileName: parsed.fileName,
+    importedAt: new Date().toISOString(),
+    divisions: parsed.divisions.map(d => {
+      const o = Object.assign({}, d);
+      delete o.warnings;
+      return o;
+    })
+  }));
+  try {
+    const r = await call('initialize', $('apin').value, payload, $('keep').checked);
+    showAdminMsg('', '初期化しました：' + r.divisions + ' 部門・' + r.matches + ' 試合'
+      + ($('keep').checked ? '（引き継いだ結果 ' + r.kept + ' 件）' : ''));
+    $('agree').checked = false;
+    S.pending = {};
+    S.divKey = '';
+    await refresh(true);
+  } catch (e) {
+    showAdminMsg('初期化できませんでした：' + errText(e), '');
+  } finally {
+    updateInitBtn();
+  }
+}
+
+$('openAdmin').onclick = e => {
+  e.preventDefault();
+  showAdminMsg('', '');
+  $('admin').classList.remove('hidden');
+};
+$('aClose').onclick = () => $('admin').classList.add('hidden');
+$('xlsx').onchange = e => { if (e.target.files[0]) onPickFile(e.target.files[0]); };
+$('agree').onchange = updateInitBtn;
+$('apin').oninput = updateInitBtn;
+$('aInit').onclick = doInitialize;
+
+// ================================================================ 画面操作
+
+$('divSel').onchange = e => { S.divKey = e.target.value; store.set('div', S.divKey); render(); window.scrollTo(0, 0); };
+$('svg').addEventListener('click', e => {
+  const g = e.target.closest('[data-no]');
+  if (g) openMatch(Number(g.dataset.no));
+});
+function setZoom(z) {
+  S.zoom = Math.min(2.5, Math.max(0.5, Math.round(z * 10) / 10));
+  store.set('zoom', String(S.zoom));
+  render();
+}
+$('zoomIn').onclick = () => setZoom(S.zoom + 0.2);
+$('zoomOut').onclick = () => setZoom(S.zoom - 0.2);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+refresh(true);
+</script>
+</body>
+</html>
