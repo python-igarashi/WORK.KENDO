@@ -10,6 +10,11 @@
  *   INPUT_PIN : 結果入力に必要な暗証番号（空なら URL を知っている人は誰でも入力可）
  *
  * Web ページから呼べるのは末尾に _ が付いていない関数（doGet / getState / saveResult / checkPin / initialize）だけ。
+ *
+ * 各端末は5秒ごとに getState を呼ぶ。スクリプト プロパティの読み出しには1日の上限
+ * （個人の Gmail で5万回）があるため、getState はキャッシュ（CacheService）から返す。
+ * プロパティとシートを読むのは、キャッシュが切れたとき（STATE_SEC ごと）と、保存・初期化のときだけ。
+ * シートやスクリプト プロパティを直接書き換えた場合は、STATE_SEC 秒以内に画面へ反映される。
  */
 
 var BRACKET_SHEET = '_トーナメント';
@@ -20,6 +25,9 @@ var RHEADER = ['部門', '試合', '赤(上)の選手', '白(下)の選手', '�
 var RC = { DIV: 0, NO: 1, UPPER: 2, LOWER: 3, WIN: 4, U: 5, L: 8, TIME: 11 };
 var MARKS = ['メ', 'コ', 'ド', 'ツ', '反', '△'];
 var WINS = ['', '赤', '白'];
+var STATE_KEY = 'state';   // キャッシュ：版番号・入力用暗証番号・試合結果（サーバー内だけで使い、画面には送らない）
+var STATE_SEC = 60;        // 上記キャッシュの保存時間（秒）
+var BRACKET_SEC = 21600;   // トーナメント構造のキャッシュ時間（秒。6時間＝キャッシュの上限）
 
 // ---------------------------------------------------------------- 画面
 
@@ -33,23 +41,21 @@ function doGet(e) {
 
 /** 現在の状態を返す。トーナメント構造は、版が変わったときだけ送る。 */
 function getState(pin, knownVersion) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var props = PropertiesService.getScriptProperties();
-  var version = props.getProperty('BRACKET_VERSION') || '';
+  var st = loadState_();
   var res = {
-    version: version,
-    needPin: !!props.getProperty('INPUT_PIN'),
-    canEdit: canEdit_(pin),
-    results: readResults_(ss),
+    version: st.version,
+    needPin: !!st.inputPin,
+    canEdit: pinOk_(st.inputPin, pin),
+    results: st.results,
     serverTime: now_()
   };
-  if (version && version !== knownVersion) res.bracket = readBracket_(ss);
+  if (st.version && st.version !== knownVersion) res.bracket = loadBracket_(st.version);
   return res;
 }
 
 /** 入力用の暗証番号が正しいか。 */
 function checkPin(pin) {
-  return canEdit_(pin);
+  return pinOk_(loadState_().inputPin, pin);
 }
 
 /**
@@ -57,12 +63,13 @@ function checkPin(pin) {
  * data = { w: '' | '赤' | '白', u: ['メ', '〇コ', ...], l: [...] }
  */
 function saveResult(pin, version, div, no, data) {
-  if (!canEdit_(pin)) throw new Error('暗証番号が違います。');
+  var props = PropertiesService.getScriptProperties();
+  var inputPin = props.getProperty('INPUT_PIN') || '';
+  if (!pinOk_(inputPin, pin)) throw new Error('暗証番号が違います。');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var props = PropertiesService.getScriptProperties();
     var cur = props.getProperty('BRACKET_VERSION') || '';
     if (version !== cur) throw new Error('トーナメント表が初期化し直されています。画面を再読み込みしてください。');
     var sheet = ss.getSheetByName(RESULT_SHEET);
@@ -80,10 +87,12 @@ function saveResult(pin, version, div, no, data) {
       target[RC.L + k] = d.l[k] || '';
     }
     target[RC.TIME] = now_();
-    fillNames_(readBracket_(ss), values);
+    fillNames_(loadBracket_(cur), values);
     sheet.getRange(2, 1, values.length, RHEADER.length).setValues(values);
     SpreadsheetApp.flush();
-    return { version: cur, results: rowsToResults_(values), serverTime: now_() };
+    var results = rowsToResults_(values);
+    putState_({ version: cur, inputPin: inputPin, results: results });
+    return { version: cur, results: results, serverTime: now_() };
   } finally {
     lock.releaseLock();
   }
@@ -144,6 +153,8 @@ function initialize(adminPin, payload, keepResults) {
     var version = String(new Date().getTime());
     props.setProperty('BRACKET_VERSION', version);
     SpreadsheetApp.flush();
+    putBracket_(version, json);
+    putState_({ version: version, inputPin: props.getProperty('INPUT_PIN') || '', results: rowsToResults_(rows) });
     var kept = 0;
     rows.forEach(function (r) { if (r[RC.TIME]) kept++; });
     return { version: version, divisions: payload.divisions.length, matches: rows.length, kept: kept };
@@ -154,9 +165,63 @@ function initialize(adminPin, payload, keepResults) {
 
 // ---------------------------------------------------------------- 内部処理
 
-function canEdit_(pin) {
-  var p = PropertiesService.getScriptProperties().getProperty('INPUT_PIN');
-  return !p || String(pin || '') === p;
+function pinOk_(inputPin, pin) {
+  return !inputPin || String(pin || '') === inputPin;
+}
+
+/**
+ * 版番号・入力用暗証番号・試合結果を返す。キャッシュに無いときだけ、プロパティとシートを読み直す。
+ * 読み直しは保存処理と同じロックの中で行い、保存直後の新しい内容を古い内容で上書きしないようにする。
+ */
+function loadState_() {
+  var hit = cacheGet_(STATE_KEY);
+  if (hit) return hit;
+  var lock = LockService.getScriptLock();
+  var locked = lock.tryLock(10000);
+  try {
+    if (locked) {
+      hit = cacheGet_(STATE_KEY);
+      if (hit) return hit;
+    }
+    var props = PropertiesService.getScriptProperties().getProperties();
+    var st = {
+      version: props.BRACKET_VERSION || '',
+      inputPin: props.INPUT_PIN || '',
+      results: readResults_(SpreadsheetApp.getActiveSpreadsheet())
+    };
+    if (locked) putState_(st);
+    return st;
+  } finally {
+    if (locked) lock.releaseLock();
+  }
+}
+
+function putState_(st) {
+  cachePut_(STATE_KEY, JSON.stringify(st), STATE_SEC);
+}
+
+/** トーナメント構造（版ごとにキャッシュ）。 */
+function loadBracket_(version) {
+  var hit = cacheGet_('bracket:' + version);
+  if (hit) return hit;
+  var b = readBracket_(SpreadsheetApp.getActiveSpreadsheet());
+  if (b) putBracket_(version, JSON.stringify(b));
+  return b;
+}
+
+function putBracket_(version, json) {
+  cachePut_('bracket:' + version, json, BRACKET_SEC);
+}
+
+function cacheGet_(key) {
+  var t = CacheService.getScriptCache().get(key);
+  if (!t) return null;
+  try { return JSON.parse(t); } catch (e) { return null; }
+}
+
+/** キャッシュに入れる（1件 100KB を超えるなどで入らないときは、毎回読み直すだけで動作は続く）。 */
+function cachePut_(key, text, sec) {
+  try { CacheService.getScriptCache().put(key, text, sec); } catch (e) { }
 }
 
 function now_() {
